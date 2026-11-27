@@ -18,9 +18,16 @@ const RANGES = [
 const METRICS = [
 	{ key: 'temp', label: 'Nhiệt độ', unit: '°C', color: '#C1502E' },
 	{ key: 'humidity', label: 'Độ ẩm không khí', unit: '%', color: '#3E7CB4' },
-	{ key: 'light', label: 'Ánh sáng', unit: 'klux', color: '#E8A33D' },
+	{ key: 'light', label: 'Ánh sáng', unit: 'lux', color: '#E8A33D' },
 	{ key: 'soil', label: 'Độ ẩm đất', unit: '%', color: '#5C8A54' },
 ];
+
+const LIGHT_MAX_LUX = 999;
+
+function normalizeLightLux(value) {
+	if (!Number.isFinite(value)) return 0;
+	return Math.min(LIGHT_MAX_LUX, Math.max(0, Math.ceil(value)));
+}
 
 const FORECAST_CACHE_KEY = 'danang-weather-forecast';
 const WEATHER_ICONS = {
@@ -203,7 +210,7 @@ function parseSensorRecord(record) {
 		temp,
 		humidity,
 		soil: moisture,
-		light: lightLux / 1000,
+		light: normalizeLightLux(lightLux),
 	};
 }
 
@@ -356,10 +363,10 @@ function renderMetricChips() {
 function updateSensorCards(record) {
 	document.getElementById('temp-val').textContent = `${record.temp.toFixed(1)}°`;
 	document.getElementById('hum-val').textContent = `${record.humidity.toFixed(0)}% độ ẩm`;
-	document.getElementById('light-val').textContent = `${record.light.toFixed(2)} klux`;
+	document.getElementById('light-val').textContent = `${record.light} lux`;
 	document.getElementById('soil-val').textContent = `${record.soil.toFixed(0)}%`;
 
-	const lightPercent = Math.min(1, Math.max(0, record.light / 60));
+	const lightPercent = Math.min(1, Math.max(0, record.light / LIGHT_MAX_LUX));
 	const circumference = Math.PI * 70;
 	document.getElementById('gauge-arc').setAttribute(
 		'stroke-dasharray',
