@@ -6,7 +6,6 @@ const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
 const MQTT_USERNAME = 'PBL';
 const MQTT_TOPIC = 'control';
 const MQTT_STATUS_TOPIC = 'trangthai';
-const MQTT_UI_STATE_TOPIC = 'pbl3_iot/farm/pump/manual-ui-state';
 
 const RANGES = [
 	{ key: '1h', label: '1 giờ', duration: 60 * 60 * 1000 },
@@ -95,14 +94,14 @@ function initializeWaterControl() {
 
 	client.on('connect', () => {
 		waterSwitch.disabled = false;
+		client.subscribe(MQTT_TOPIC, { qos: 1 }, error => {
+			if (error) {
+				console.error('Không thể đăng ký topic điều khiển MQTT:', error);
+			}
+		});
 		client.subscribe(MQTT_STATUS_TOPIC, { qos: 1 }, error => {
 			if (error) {
 				console.error('Không thể đăng ký topic trạng thái MQTT:', error);
-			}
-		});
-		client.subscribe(MQTT_UI_STATE_TOPIC, { qos: 1 }, error => {
-			if (error) {
-				console.error('Không thể đăng ký topic đồng bộ công tắc MQTT:', error);
 			}
 		});
 	});
@@ -117,13 +116,22 @@ function initializeWaterControl() {
 	});
 
 	client.on('message', (topic, message) => {
-		if (topic === MQTT_UI_STATE_TOPIC) {
-			const state = message.toString().trim().toUpperCase();
-			if (state !== 'ON' && state !== 'OFF') {
-				console.warn('Bỏ qua trạng thái công tắc MQTT không hợp lệ:', state);
+		if (topic === MQTT_TOPIC) {
+			let command;
+			try {
+				const payload = JSON.parse(message.toString());
+				command = typeof payload?.switch === 'string'
+					? payload.switch.trim().toUpperCase()
+					: '';
+			} catch (error) {
+				console.warn('Bỏ qua lệnh điều khiển MQTT không hợp lệ:', error);
 				return;
 			}
-			updateSwitch(state === 'ON');
+			if (command !== 'ON' && command !== 'OFF') {
+				console.warn('Bỏ qua lệnh điều khiển MQTT không hợp lệ:', command);
+				return;
+			}
+			updateSwitch(command === 'ON');
 			return;
 		}
 
@@ -165,25 +173,13 @@ function initializeWaterControl() {
 		const command = nextState ? 'ON' : 'OFF';
 		const payload = JSON.stringify({ switch: command });
 		waterSwitch.disabled = true;
-		let completedPublishes = 0;
-		const finishPublish = () => {
-			completedPublishes += 1;
-			if (completedPublishes === 2) {
-				waterSwitch.disabled = !client.connected;
-			}
-		};
-
-		client.publish(MQTT_TOPIC, payload, { qos: 1, retain: false }, error => {
-			if (error) console.error('Không thể gửi lệnh máy bơm:', error);
-			finishPublish();
-		});
-		client.publish(MQTT_UI_STATE_TOPIC, command, { qos: 1, retain: true }, error => {
+		client.publish(MQTT_TOPIC, payload, { qos: 1, retain: true }, error => {
 			if (error) {
-				console.error('Không thể đồng bộ trạng thái công tắc:', error);
+				console.error('Không thể gửi lệnh máy bơm:', error);
 			} else {
 				updateSwitch(nextState);
 			}
-			finishPublish();
+			waterSwitch.disabled = !client.connected;
 		});
 	});
 }
