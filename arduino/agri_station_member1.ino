@@ -37,12 +37,11 @@ const char* MQTT_STATUS_TOPIC  = "trangthai";
 // moi can nhac bat true de nhan lenh dieu khien relay thuc te.
 const bool MQTT_ALLOW_REMOTE_RELAY = true;
 const unsigned long MQTT_RECONNECT_INTERVAL = 5000UL;
-const unsigned long MQTT_STATUS_SETTLE_DELAY = 5000UL;
 // Yeu cau leader: ON thi giu MANUAL_ON cho den khi OFF.
 // Neu MAT MQTT/Wi-Fi, quay lai AUTO de tranh bom chay khong the tat tu xa.
 
 const int STATUS_VOLTAGE_ADC_PIN = 32;
-const float STATUS_VOLTAGE_ON_THRESHOLD = 2.45f;
+const float STATUS_VOLTAGE_ON_THRESHOLD = 2.485f;
 const float STATUS_VOLTAGE_MAX = 5.0f;
 const unsigned long STATUS_VOLTAGE_SAMPLE_INTERVAL = 2000UL;
 
@@ -123,8 +122,9 @@ PubSubClient mqttClient(mqttTransport);
 enum PumpControlMode { PUMP_AUTO, PUMP_MANUAL_ON };
 PumpControlMode pumpMode = PUMP_AUTO;
 unsigned long lastMQTTConnectAttempt = 0;
-bool mqttStatusPending = false;
-unsigned long mqttStatusChangedAt = 0;
+bool mqttHasPublishedStatus = false;
+String lastPublishedSet = "";
+String lastPublishedPayload = "";
 float statusVoltage = NAN;
 bool statusVoltageValid = false;
 unsigned long lastStatusVoltageRead = 0;
@@ -218,8 +218,6 @@ void controlPump() {
     digitalWrite(RELAY_PIN, pumpState ? RELAY_ON : RELAY_OFF);
     Serial.print("[RELAY] May bom: ");
     Serial.println(pumpState ? "BAT" : "TAT");
-    mqttStatusChangedAt = millis();
-    mqttStatusPending = true;
   }
 }
 
@@ -237,16 +235,31 @@ void updateStatusVoltage() {
 void mqttPublishStatus() {
   if (!mqttClient.connected()) return;
 
-  JsonDocument doc;
-  const bool relayActuallyHigh = (digitalRead(RELAY_PIN) == RELAY_ON);
-  doc["set"] = relayActuallyHigh ? "ON" : "OFF";
+  // Trang thai set: doc truc tiep muc relay hien tai.
+  const String currentSet =
+      (digitalRead(RELAY_PIN) == RELAY_ON) ? "ON" : "OFF";
+
+  // Trang thai PAYLOAD: xac dinh tu dien ap do tai GPIO32.
+  String currentPayload;
   if (!statusVoltageValid || !isfinite(statusVoltage)) {
-    doc["PAYLOAD"] = "UNKNOWN";
+    currentPayload = "UNKNOWN";
   } else if (statusVoltage <= STATUS_VOLTAGE_ON_THRESHOLD) {
-    doc["PAYLOAD"] = "ON";
+    currentPayload = "ON";
   } else {
-    doc["PAYLOAD"] = "OFF";
+    currentPayload = "OFF";
   }
+
+  // Chi publish khi set hoac PAYLOAD thay doi.
+  // Lan dau sau khi ket noi/reconnect se publish de dong bo trang thai.
+  if (mqttHasPublishedStatus &&
+      currentSet == lastPublishedSet &&
+      currentPayload == lastPublishedPayload) {
+    return;
+  }
+
+  JsonDocument doc;
+  doc["set"] = currentSet;
+  doc["PAYLOAD"] = currentPayload;
 
   char output[256];
   size_t used = serializeJson(doc, output, sizeof(output));
@@ -254,12 +267,17 @@ void mqttPublishStatus() {
     Serial.println("[MQTT] Loi serialize trang thai");
     return;
   }
+
   if (mqttClient.publish(MQTT_STATUS_TOPIC, output, false)) {
     Serial.print("[MQTT TX] ");
     Serial.print(MQTT_STATUS_TOPIC);
     Serial.print(" -> ");
     Serial.println(output);
-    mqttStatusPending = false;
+
+    // Chi cap nhat bo nho sau khi publish thanh cong.
+    lastPublishedSet = currentSet;
+    lastPublishedPayload = currentPayload;
+    mqttHasPublishedStatus = true;
   }
 }
 
@@ -319,6 +337,7 @@ void mqttConnectIfNeeded(unsigned long now) {
       Serial.println("[MQTT] LOI dang ky topic control");
     }
     mqttLinkWasConnected = true;
+    mqttHasPublishedStatus = false; // Gui trang thai hien tai sau moi lan ket noi.
   } else {
     Serial.print("[MQTT] Loi ket noi, state = ");
     Serial.println(mqttClient.state());
@@ -337,10 +356,8 @@ void mqttService(unsigned long now) {
     return;
   }
   mqttClient.loop();
-  if (mqttStatusPending &&
-      millis() - mqttStatusChangedAt >= MQTT_STATUS_SETTLE_DELAY) {
-    mqttPublishStatus();
-  }
+  // Kiem tra moi vong lap: publish neu set hoac PAYLOAD vua thay doi.
+  mqttPublishStatus();
 }
 
 // ==================================================
