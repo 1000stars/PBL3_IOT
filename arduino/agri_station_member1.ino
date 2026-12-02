@@ -13,21 +13,21 @@
 // 1. CAU HINH WIFI VA SERVER
 // ==================================================
 // WIFI_SSID, WIFI_PASSWORD, MQTT_USERNAME va MQTT_PASSWORD duoc khai bao trong secrets.h
-const char* WIFI_SSID = "LoanDien 2";
-const char* WIFI_PASSWORD = "26122003";
+const char* WIFI_SSID = "haha";
+const char* WIFI_PASSWORD = "12345678910";
 const char* MQTT_USERNAME = "pbl3";
 const char* MQTT_PASSWORD = "Son982005";
 
 // Thay IP_ADDRESS bang IPv4 cua may tinh chay XAMPP
 // Kiem tra IPv4 laptop dang chay XAMPP truoc khi su dung HTTP
-const char* SERVER_URL = "http://192.168.0.188/PBL3_IOT/Api/Post.php";
+const char* SERVER_URL = "http://192.168.155.83/PBL3_IOT/Api/Post.php";
 
 // ==================================================
 // 1B. CAU HINH MQTT - BROKER RIENG TRONG MANG NOI BO
 // ==================================================
 // Mosquitto tren laptop 192.168.0.188, cau hinh login bat buoc.
 // KHONG mo cong 1883 / 9001 ra Internet, chi cho phep mang Private.
-const char* MQTT_BROKER = "192.168.0.188";
+const char* MQTT_BROKER = "192.168.155.83";
 const uint16_t MQTT_PORT = 1883;
 
 // Theo yeu cau nhom: chi su dung 2 topic control va trangthai.
