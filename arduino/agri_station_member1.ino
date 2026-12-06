@@ -41,7 +41,7 @@ const unsigned long MQTT_RECONNECT_INTERVAL = 5000UL;
 // Neu MAT MQTT/Wi-Fi, quay lai AUTO de tranh bom chay khong the tat tu xa.
 
 const int STATUS_VOLTAGE_ADC_PIN = 32;
-const float STATUS_VOLTAGE_ON_THRESHOLD = 2.485f;
+const float STATUS_VOLTAGE_ON_THRESHOLD = 2.65f;
 const float STATUS_VOLTAGE_MAX = 5.0f;
 const unsigned long STATUS_VOLTAGE_SAMPLE_INTERVAL = 2000UL;
 
